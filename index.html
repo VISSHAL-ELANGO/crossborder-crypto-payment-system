@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VRE Payment System</title>
+    <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.0/dist/ethers.umd.min.js"></script>
+  
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #37064e;
+            text-align: center;
+            padding: 20px;
+            margin: auto;
+            padding: 20px;
+            font-family: Arial, sans-serif;
+            background-image: url('ethusd.jpeg');
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            background-attachment: fixed;
+            height: 10vh;
+}
+
+        .container {
+            background: rgb(104, 159, 240);
+            max-width: 500px;
+            margin: auto;
+            text-align:center;
+            padding: 60px;
+            border-radius: 50px;
+            box-sizing: border-box;
+            box-shadow: 10px 10px 10px rgba(0, 0, 0, 0.1);
+        }
+        h2 {
+            color: #333;
+        }
+        input, button {
+            width: 100%;
+            padding: 10px;
+            margin: 10px 0;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            font-size: 16px;
+        }
+        button {
+            background: #d3dce5;
+            color: rgb(63, 9, 92);
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        p {
+            font-size: 16px;
+            color: #555;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>VRE Payment System</h2>
+
+        <button onclick="connectWallet()">Connect Wallet</button>
+        <p id="walletAddress">Wallet Address: Not Connected</p>
+
+        <input type="text" id="receiverAddress" placeholder="Enter Receiver's ETH Address">
+        <input type="number" id="usdAmount" placeholder="Enter USD Amount">
+        <button onclick="convertAndPay()">Convert & Pay</button>
+
+        <p id="ethAmount">ETH Equivalent: 0 ETH</p>
+        <p id="transactionStatus"></p>
+    </div>
+
+    <script>
+        let provider, signer;
+        const converterAddress = "0x477eE5EB33230c513F919618C86d5f0F4F88A12C"; // Replace with your Converter contract address
+        const transactionSystemAddress = "0xcc3e81081a139c9B19D981499F26e60E500d122D"; // Replace with your TransactionSystem contract address
+
+        // Contract ABIs
+        const converterABI = [
+            "function convertUSDToETH(uint256 _usdAmount) public view returns (uint256)"
+        ];
+        const transactionSystemABI = [
+            "function sendPayment(address payable _receiver, uint256 _usdAmount) external payable"
+        ];
+
+        // Connect to MetaMask
+        async function connectWallet() {
+            if (window.ethereum) {
+                provider = new ethers.BrowserProvider(window.ethereum);
+                signer = await provider.getSigner();
+                const address = await signer.getAddress();
+                document.getElementById("walletAddress").innerText = "Wallet Address: " + address;
+                console.log("Connected to:", address);
+            } else {
+                alert("MetaMask is required!");
+            }
+        }
+
+        // Convert USD to ETH and send payment
+        async function convertAndPay() {
+            if (!signer) {
+                alert("Please connect your wallet first!");
+                return;
+            }
+
+            const receiverAddress = document.getElementById("receiverAddress").value;
+            const usdAmount = document.getElementById("usdAmount").value;
+
+            if (!receiverAddress || receiverAddress.length !== 42 || !receiverAddress.startsWith("0x")) {
+                alert("Enter a valid Ethereum address for the receiver!");
+                return;
+            }
+
+            if (!usdAmount || usdAmount <= 0) {
+                alert("Enter a valid USD amount");
+                return;
+            }
+
+            // Connect to Converter contract
+            const converter = new ethers.Contract(converterAddress, converterABI, provider);
+            let ethAmount = await converter.convertUSDToETH(usdAmount);
+            ethAmount = Number(ethAmount) / (10 ** 8); // Adjusting for decimals
+
+            document.getElementById("ethAmount").innerText = `ETH Equivalent: ${ethAmount} ETH`;
+
+            // Connect to TransactionSystem contract
+            const transactionSystem = new ethers.Contract(transactionSystemAddress, transactionSystemABI, signer);
+
+            try {
+                const tx = await transactionSystem.sendPayment(receiverAddress, usdAmount, {
+                    value: ethers.parseEther(ethAmount.toString()), // Send ETH equivalent
+                    gasLimit: 300000
+                });
+
+                document.getElementById("transactionStatus").innerText = "Transaction Sent: " + tx.hash;
+                console.log("Transaction Sent:", tx.hash);
+
+                await tx.wait();
+                document.getElementById("transactionStatus").innerText = "Transaction Confirmed!";
+                console.log("Transaction Confirmed!");
+            } catch (error) {
+                console.error("Transaction Error:", error);
+                document.getElementById("transactionStatus").innerText = "Transaction Failed!";
+            }
+        }
+    </script>
+</body>
+</html>
